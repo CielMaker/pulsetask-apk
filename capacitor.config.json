@@ -1,0 +1,13 @@
+{
+  "appId": "com.stuffy.pulsetask",
+  "appName": "PulseTask",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "iconColor": "#6366F1"
+    }
+  }
+}
