@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>PulseTask — Native Reminder & Alarm</title>
+  <script src="native-bridge.js"></script>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --surface: #131a2a;
+      --surface-2: #1b2438;
+      --border: #27334d;
+      --text: #f3f6fc;
+      --muted: #8b9bb8;
+      --primary: #6366f1;
+      --primary-hover: #4f46e5;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: calc(14px + env(safe-area-inset-top)) 14px 96px;
+    }
+    .container { max-width: 680px; margin: 0 auto; }
+    header {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 14px; gap: 10px; flex-wrap: wrap;
+    }
+    .brand h1 { font-size: 1.35rem; font-weight: 800; letter-spacing: -0.02em; display: flex; align-items: center; gap: 8px; }
+    .badge-offline {
+      font-size: 0.68rem; font-weight: 700; text-transform: uppercase;
+      background: rgba(16, 185, 129, 0.16); color: var(--success);
+      border: 1px solid rgba(16, 185, 129, 0.35); padding: 2px 8px; border-radius: 99px;
+    }
+    .brand p { font-size: 0.8rem; color: var(--muted); margin-top: 2px; }
+    .header-actions { display: flex; gap: 8px; }
+    button {
+      font-family: inherit; font-weight: 600; border: none; border-radius: 10px;
+      cursor: pointer; transition: 0.15s ease; font-size: 0.84rem;
+    }
+    button:active { transform: scale(0.97); }
+    .btn-primary { background: var(--primary); color: #fff; padding: 10px 14px; }
+    .btn-secondary { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); padding: 8px 12px; }
+    .btn-success { background: rgba(16, 185, 129, 0.18); color: var(--success); border: 1px solid rgba(16, 185, 129, 0.4); padding: 8px 12px; }
+    .btn-danger { background: rgba(239, 68, 68, 0.15); color: var(--danger); border: 1px solid rgba(239, 68, 68, 0.35); padding: 6px 10px; font-size: 0.78rem; }
+
+    /* Permissions Card */
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 14px; padding: 14px; margin-bottom: 14px;
+    }
+    .perm-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .perm-title { font-size: 0.9rem; font-weight: 700; }
+    .perm-grid {
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 12px;
+    }
+    .perm-item {
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 10px; padding: 9px 10px; display: flex;
+      justify-content: space-between; align-items: center; font-size: 0.78rem;
+    }
+    .perm-status { font-weight: 700; font-size: 0.72rem; padding: 2px 7px; border-radius: 6px; }
+    .perm-granted { background: rgba(16, 185, 129, 0.18); color: var(--success); }
+    .perm-pending { background: rgba(245, 158, 11, 0.18); color: var(--warning); }
+
+    /* Tag & Category Creator */
+    .tag-bar { display: flex; gap: 8px; margin-top: 10px; }
+    input, select, textarea {
+      width: 100%; background: var(--surface-2); color: var(--text);
+      border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px;
+      font-family: inherit; font-size: 0.88rem; outline: none;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--primary); }
+    .tag-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .tag-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 5px 10px; border-radius: 99px; font-size: 0.76rem; font-weight: 700;
+      border: 1px solid rgba(255,255,255,0.12);
+    }
+    .tag-pill button {
+      background: none; color: inherit; padding: 0 2px; font-size: 0.85rem; opacity: 0.8;
+    }
+
+    /* Category Sections */
+    .category-section { margin-bottom: 18px; }
+    .category-header {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 6px 4px; margin-bottom: 8px; border-bottom: 1px solid var(--border);
+    }
+    .category-title { font-size: 0.95rem; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+    .cat-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+    .cat-count { font-size: 0.75rem; color: var(--muted); background: var(--surface-2); padding: 2px 8px; border-radius: 99px; }
+
+    /* Task Card */
+    .task-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 12px; padding: 12px; margin-bottom: 9px;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .task-card.done { opacity: 0.55; }
+    .task-top { display: flex; align-items: flex-start; gap: 10px; }
+    .check-btn {
+      width: 22px; height: 22px; border-radius: 6px; border: 2px solid var(--primary);
+      background: transparent; flex-shrink: 0; margin-top: 2px;
+      display: flex; align-items: center; justify-content: center; color: #fff; font-size: 0.8rem;
+    }
+    .task-card.done .check-btn { background: var(--success); border-color: var(--success); }
+    .task-info { flex: 1; min-width: 0; }
+    .task-title { font-size: 0.96rem; font-weight: 700; word-break: break-word; }
+    .task-card.done .task-title { text-decoration: line-through; }
+    .task-desc {
+      font-size: 0.82rem; color: var(--muted); margin-top: 4px;
+      background: var(--surface-2); padding: 7px 10px; border-radius: 8px;
+      border-left: 3px solid var(--primary); white-space: pre-wrap;
+    }
+    .task-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; align-items: center; }
+    .meta-chip {
+      font-size: 0.72rem; font-weight: 600; padding: 3px 8px; border-radius: 6px;
+      background: var(--surface-2); color: var(--muted); border: 1px solid var(--border);
+    }
+    .meta-daily { color: #38bdf8; border-color: rgba(56, 189, 248, 0.35); background: rgba(56, 189, 248, 0.12); }
+    .task-actions { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+
+    /* Floating Add Button */
+    .fab {
+      position: fixed; bottom: 20px; right: 20px;
+      background: var(--primary); color: #fff; padding: 14px 20px;
+      border-radius: 99px; font-size: 0.95rem; font-weight: 800;
+      box-shadow: 0 10px 25px rgba(99, 102, 241, 0.45); z-index: 40;
+    }
+
+    /* Modals & Alarm Overlay */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(4, 7, 15, 0.82);
+      display: none; align-items: center; justify-content: center; padding: 14px; z-index: 60;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 16px; width: 100%; max-width: 480px;
+      max-height: 90vh; overflow-y: auto; padding: 16px;
+    }
+    .modal h2 { font-size: 1.08rem; margin-bottom: 12px; }
+    .field { margin-bottom: 11px; }
+    .field label { display: block; font-size: 0.78rem; font-weight: 700; color: var(--muted); margin-bottom: 5px; }
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .tag-selector { display: flex; flex-wrap: wrap; gap: 6px; }
+    .tag-option {
+      padding: 6px 11px; border-radius: 99px; font-size: 0.78rem; font-weight: 700;
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--muted);
+    }
+    .tag-option.selected { border-color: var(--primary); background: rgba(99, 102, 241, 0.22); color: #fff; }
+    .sound-row { display: flex; gap: 8px; }
+
+    /* Active Ringing Banner */
+    .ring-overlay {
+      position: fixed; inset: 0; background: rgba(11, 15, 25, 0.95);
+      display: none; flex-direction: column; align-items: center; justify-content: center;
+      padding: 24px; text-align: center; z-index: 100;
+    }
+    .ring-overlay.active { display: flex; }
+    .ring-pulse {
+      width: 78px; height: 78px; border-radius: 50%; background: var(--danger);
+      display: flex; align-items: center; justify-content: center; font-size: 2rem;
+      margin-bottom: 18px; animation: pulse 1s infinite;
+    }
+    @keyframes pulse {
+      0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+      70% { box-shadow: 0 0 0 24px rgba(239, 68, 68, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+    }
+    .empty-state {
+      text-align: center; padding: 18px; color: var(--muted); font-size: 0.82rem;
+      background: var(--surface); border: 1px dashed var(--border); border-radius: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <h1>PulseTask <span class="badge-offline">100% Offline</span></h1>
+        <p id="todayLabel">Native Background Reminder & Alarm</p>
+      </div>
+      <div class="header-actions">
+        <button class="btn-secondary" onclick="simulateNextDay()" title="Roll over daily tasks to tomorrow">Next Day ↻</button>
+        <button class="btn-success" onclick="testFullAlarm()">Test Alarm</button>
+      </div>
+    </header>
+
+    <!-- System Permissions Panel -->
+    <div class="card">
+      <div class="perm-header">
+        <span class="perm-title">System Permissions (Background & Alarm)</span>
+        <button class="btn-primary" style="padding: 6px 11px; font-size: 0.78rem;" onclick="grantAllPermissions()">Grant All 4</button>
+      </div>
+      <div class="perm-grid">
+        <div class="perm-item" onclick="toggleSinglePerm('notifications')">
+          <span>Notifications</span>
+          <span id="perm-notifications" class="perm-status perm-pending">Tap to Allow</span>
+        </div>
+        <div class="perm-item" onclick="toggleSinglePerm('calendar')">
+          <span>Calendar Sync</span>
+          <span id="perm-calendar" class="perm-status perm-pending">Tap to Allow</span>
+        </div>
+        <div class="perm-item" onclick="toggleSinglePerm('clock')">
+          <span>Clock & Exact Alarm</span>
+          <span id="perm-clock" class="perm-status perm-pending">Tap to Allow</span>
+        </div>
+        <div class="perm-item" onclick="toggleSinglePerm('background')">
+          <span>Background Run</span>
+          <span id="perm-background" class="perm-status perm-pending">Tap to Allow</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tags & Category Generator -->
+    <div class="card">
+      <div class="perm-title">Tags & Main Page Categories</div>
+      <p style="font-size: 0.76rem; color: var(--muted); margin-top: 2px;">Adding a new tag automatically creates its own Category section below.</p>
+      <div class="tag-bar">
+        <input type="text" id="newTagInput" placeholder="New tag name (e.g. Workout, Homework)..." onkeydown="if(event.key==='Enter') addNewTag()" />
+        <button class="btn-primary" onclick="addNewTag()">+ Add Tag</button>
+      </div>
+      <div id="tagPillsList" class="tag-pills"></div>
+    </div>
+
+    <!-- Dynamic Category Sections -->
+    <div id="categoriesContainer"></div>
+  </div>
+
+  <button class="fab" onclick="openTaskModal()">+ New Task</button>
+
+  <!-- Add / Edit Task Modal -->
+  <div id="taskModal" class="modal-backdrop">
+    <div class="modal">
+      <h2 id="modalHeading">New Reminder Task</h2>
+      <input type="hidden" id="editTaskId" />
+
+      <div class="field">
+        <label>Task Title *</label>
+        <input type="text" id="taskTitle" placeholder="e.g. Morning Workout or Submit Math Assignment" />
+      </div>
+
+      <div class="field">
+        <label>Description / Notes (Optional — can also add later)</label>
+        <textarea id="taskDesc" rows="3" placeholder="Add details, sets/reps, or checklist notes..."></textarea>
+      </div>
+
+      <div class="row-2">
+        <div class="field">
+          <label>Date</label>
+          <input type="date" id="taskDate" />
+        </div>
+        <div class="field">
+          <label>Alarm Time</label>
+          <input type="time" id="taskTime" />
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Repeat Schedule</label>
+        <select id="taskRepeat">
+          <option value="once">One-time only</option>
+          <option value="daily">Daily (Auto-repeats next day)</option>
+          <option value="weekdays">Weekdays (Mon–Fri)</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label>Assign Tags (Places task into those Category sections)</label>
+        <div id="modalTagSelector" class="tag-selector"></div>
+      </div>
+
+      <div class="field">
+        <label>Alarm Sound (100% Full Volume)</label>
+        <div class="sound-row">
+          <select id="taskSound">
+            <option value="classic">Classic Digital Beep (Loud)</option>
+            <option value="siren">Urgent Dual-Tone Pulse</option>
+            <option value="chime">Crisp Wake-Up Chime</option>
+            <option value="radar">Radar Sonar Ping</option>
+            <option value="custom">Custom Audio File (.mp3/.wav)</option>
+          </select>
+          <button type="button" class="btn-secondary" onclick="previewSelectedSound()">▶ Test</button>
+        </div>
+        <input type="file" id="customAudioFile" accept="audio/*" style="margin-top: 8px; display: none;" onchange="handleCustomAudio(event)" />
+      </div>
+
+      <div style="display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px;">
+        <button class="btn-secondary" onclick="closeTaskModal()">Cancel</button>
+        <button class="btn-primary" onclick="saveTask()">Save Task</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Full-Screen Alarm Ringing Overlay -->
+  <div id="ringOverlay" class="ring-overlay">
+    <div class="ring-pulse">⏰</div>
+    <h2 id="ringTitle" style="font-size: 1.5rem; margin-bottom: 8px;">Reminder Alarm</h2>
+    <p id="ringDesc" style="color: var(--muted); max-width: 360px; margin-bottom: 24px;"></p>
+    <div style="display: flex; gap: 12px;">
+      <button class="btn-secondary" style="padding: 13px 20px; font-size: 0.95rem;" onclick="snoozeRinging()">Snooze +5m</button>
+      <button class="btn-primary" style="padding: 13px 24px; font-size: 0.95rem; background: var(--success);" onclick="dismissRinging()">Done / Dismiss</button>
+    </div>
+  </div>
+
+  <script>
+    const TAG_COLORS = ['#6366f1', '#10b981', '#f59e0b', '#ec4899', '#06b6d4', '#8b5cf6', '#f97316'];
+
+    const defaultState = {
+      permissions: { notifications: false, calendar: false, clock: false, background: false },
+      tags: [
+        { id: 'tag_workout', name: 'Workout', color: '#10b981' },
+        { id: 'tag_homework', name: 'Homework', color: '#6366f1' }
+      ],
+      tasks: [],
+      customAudioDataUrl: null,
+      lastOpenedDate: new Date().toISOString().slice(0, 10)
+    };
+
+    let state = JSON.parse(localStorage.getItem('pulsetask_v1') || 'null') || defaultState;
+    let selectedModalTags = [];
+    let audioCtx = null;
+    let alarmInterval = null;
+    let customAudioEl = null;
+    let activeRingingTaskId = null;
+
+    function saveState() {
+      localStorage.setItem('pulsetask_v1', JSON.stringify(state));
+    }
+
+    function todayStr(offsetDays = 0) {
+      const d = new Date();
+      d.setDate(d.getDate() + offsetDays);
+      return d.toISOString().slice(0, 10);
+    }
+
+    function autoRolloverDailyTasks() {
+      const today = todayStr(0);
+      let changed = false;
+      state.tasks.forEach(t => {
+        if (t.repeat === 'daily' && t.date < today) {
+          t.date = today;
+          t.completed = false;
+          changed = true;
+          if (window.PulseNative) window.PulseNative.scheduleTask(t);
+        }
+      });
+      state.lastOpenedDate = today;
+      if (changed) saveState();
+    }
+
+    function simulateNextDay() {
+      const tomorrow = todayStr(1);
+      state.tasks.forEach(t => {
+        if (t.repeat === 'daily') {
+          t.date = tomorrow;
+          t.completed = false;
+          if (window.PulseNative) window.PulseNative.scheduleTask(t);
+        }
+      });
+      saveState();
+      renderAll();
+      alert('Daily tasks rolled over to tomorrow (' + tomorrow + ') and rescheduled!');
+    }
+
+    // Permissions
+    async function grantAllPermissions() {
+      const granted = window.PulseNative ? await window.PulseNative.requestPermissions() : true;
+      if (granted) {
+        state.permissions = { notifications: true, calendar: true, clock: true, background: true };
+        saveState();
+        renderPermissions();
+      }
+    }
+
+    async function toggleSinglePerm(key) {
+      if (key === 'notifications' && window.PulseNative) {
+        await window.PulseNative.requestPermissions();
+      }
+      state.permissions[key] = !state.permissions[key];
+      saveState();
+      renderPermissions();
+    }
+
+    function renderPermissions() {
+      ['notifications', 'calendar', 'clock', 'background'].forEach(k => {
+        const el = document.getElementById('perm-' + k);
+        if (state.permissions[k]) {
+          el.textContent = 'Allowed ✓';
+          el.className = 'perm-status perm-granted';
+        } else {
+          el.textContent = 'Tap to Allow';
+          el.className = 'perm-status perm-pending';
+        }
+      });
+    }
+
+    // Tags & Dynamic Categories
+    function addNewTag() {
+      const input = document.getElementById('newTagInput');
+      const name = input.value.trim();
+      if (!name) return;
+      if (state.tags.some(t => t.name.toLowerCase() === name.toLowerCase())) {
+        input.value = '';
+        return;
+      }
+      const color = TAG_COLORS[state.tags.length % TAG_COLORS.length];
+      state.tags.push({ id: 'tag_' + Date.now(), name, color });
+      input.value = '';
+      saveState();
+      renderAll();
+    }
+
+    function deleteTag(tagId) {
+      state.tags = state.tags.filter(t => t.id !== tagId);
+      state.tasks.forEach(task => {
+        task.tags = task.tags.filter(id => id !== tagId);
+      });
+      saveState();
+      renderAll();
+    }
+
+    function renderTags() {
+      const list = document.getElementById('tagPillsList');
+      list.innerHTML = state.tags.map(tag => `
+        <span class="tag-pill" style="background:${tag.color}22; color:${tag.color}; border-color:${tag.color}55;">
+          ● ${escapeHtml(tag.name)}
+          <button onclick="deleteTag('${tag.id}')" title="Remove tag">×</button>
+        </span>
+      `).join('');
+    }
+
+    // Tasks & Categories Rendering
+    function renderCategories() {
+      const container = document.getElementById('categoriesContainer');
+      let html = '';
+
+      // One dedicated Category section per Tag
+      state.tags.forEach(tag => {
+        const catTasks = state.tasks.filter(t => t.tags && t.tags.includes(tag.id));
+        html += renderCategoryBlock(tag.name, tag.color, catTasks, `No tasks tagged "${tag.name}" yet.`);
+      });
+
+      // Uncategorized / General Tasks section
+      const generalTasks = state.tasks.filter(t => !t.tags || t.tags.length === 0);
+      if (generalTasks.length > 0 || state.tags.length === 0) {
+        html += renderCategoryBlock('General Reminders', '#94a3b8', generalTasks, 'Tap "+ New Task" below to add your first reminder.');
+      }
+
+      container.innerHTML = html;
+    }
+
+    function renderCategoryBlock(title, color, tasks, emptyMsg) {
+      return `
+        <div class="category-section">
+          <div class="category-header">
+            <div class="category-title">
+              <span class="cat-dot" style="background:${color};"></span>
+              ${escapeHtml(title)}
+            </div>
+            <span class="cat-count">${tasks.length}</span>
+          </div>
+          ${tasks.length === 0 ? `<div class="empty-state">${escapeHtml(emptyMsg)}</div>` : tasks.map(renderTaskCard).join('')}
+        </div>
+      `;
+    }
+
+    function renderTaskCard(task) {
+      const repeatBadge = task.repeat === 'daily'
+        ? `<span class="meta-chip meta-daily">↻ Daily</span>`
+        : task.repeat === 'weekdays'
+        ? `<span class="meta-chip meta-daily">↻ Weekdays</span>`
+        : '';
+
+      return `
+        <div class="task-card ${task.completed ? 'done' : ''}">
+          <div class="task-top">
+            <button class="check-btn" onclick="toggleTaskComplete('${task.id}')">${task.completed ? '✓' : ''}</button>
+            <div class="task-info">
+              <div class="task-title">${escapeHtml(task.title)}</div>
+              ${task.description ? `<div class="task-desc">${escapeHtml(task.description)}</div>` : ''}
+              <div class="task-meta">
+                <span class="meta-chip">📅 ${task.date}</span>
+                <span class="meta-chip">⏰ ${task.time}</span>
+                ${repeatBadge}
+                <span class="meta-chip">🔊 ${escapeHtml(task.sound)}</span>
+              </div>
+            </div>
+          </div>
+          <div class="task-actions">
+            <button class="btn-secondary" style="padding: 5px 9px; font-size: 0.76rem;" onclick="openTaskModal('${task.id}')">
+              ${task.description ? 'Edit Task / Desc' : '+ Add Description'}
+            </button>
+            <button class="btn-danger" onclick="deleteTask('${task.id}')">Delete</button>
+          </div>
+        </div>
+      `;
+    }
+
+    // Modal Management
+    document.getElementById('taskSound').addEventListener('change', (e) => {
+      document.getElementById('customAudioFile').style.display = e.target.value === 'custom' ? 'block' : 'none';
+    });
+
+    function openTaskModal(taskId = null) {
+      const modal = document.getElementById('taskModal');
+      document.getElementById('editTaskId').value = taskId || '';
+      if (taskId) {
+        const t = state.tasks.find(x => x.id === taskId);
+        document.getElementById('modalHeading').textContent = 'Edit Task & Description';
+        document.getElementById('taskTitle').value = t.title;
+        document.getElementById('taskDesc').value = t.description || '';
+        document.getElementById('taskDate').value = t.date;
+        document.getElementById('taskTime').value = t.time;
+        document.getElementById('taskRepeat').value = t.repeat || 'once';
+        document.getElementById('taskSound').value = t.sound || 'classic';
+        selectedModalTags = [...(t.tags || [])];
+      } else {
+        document.getElementById('modalHeading').textContent = 'New Reminder Task';
+        document.getElementById('taskTitle').value = '';
+        document.getElementById('taskDesc').value = '';
+        document.getElementById('taskDate').value = todayStr(0);
+        const nowPlus = new Date(Date.now() + 2 * 60000);
+        document.getElementById('taskTime').value = nowPlus.toTimeString().slice(0, 5);
+        document.getElementById('taskRepeat').value = 'once';
+        document.getElementById('taskSound').value = 'classic';
+        selectedModalTags = state.tags.length > 0 ? [state.tags[0].id] : [];
+      }
+      document.getElementById('customAudioFile').style.display =
+        document.getElementById('taskSound').value === 'custom' ? 'block' : 'none';
+      renderModalTagSelector();
+      modal.classList.add('open');
+    }
+
+    function closeTaskModal() {
+      stopAlarmSound();
+      document.getElementById('taskModal').classList.remove('open');
+    }
+
+    function renderModalTagSelector() {
+      const box = document.getElementById('modalTagSelector');
+      if (state.tags.length === 0) {
+        box.innerHTML = `<span style="font-size:0.78rem; color:var(--muted);">No tags yet. Create tags on the main screen first!</span>`;
+        return;
+      }
+      box.innerHTML = state.tags.map(tag => {
+        const sel = selectedModalTags.includes(tag.id);
+        return `<button type="button" class="tag-option ${sel ? 'selected' : ''}" onclick="toggleModalTag('${tag.id}')">${sel ? '✓ ' : '+ '}${escapeHtml(tag.name)}</button>`;
+      }).join('');
+    }
+
+    function toggleModalTag(tagId) {
+      if (selectedModalTags.includes(tagId)) {
+        selectedModalTags = selectedModalTags.filter(id => id !== tagId);
+      } else {
+        selectedModalTags.push(tagId);
+      }
+      renderModalTagSelector();
+    }
+
+    function handleCustomAudio(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        state.customAudioDataUrl = reader.result;
+        saveState();
+      };
+      reader.readAsDataURL(file);
+    }
+
+    async function saveTask() {
+      const title = document.getElementById('taskTitle').value.trim();
+      if (!title) {
+        alert('Please enter a task title.');
+        return;
+      }
+      const editId = document.getElementById('editTaskId').value;
+      const taskObj = {
+        id: editId || 'task_' + Date.now(),
+        title,
+        description: document.getElementById('taskDesc').value.trim(),
+        date: document.getElementById('taskDate').value || todayStr(0),
+        time: document.getElementById('taskTime').value || '08:00',
+        repeat: document.getElementById('taskRepeat').value,
+        tags: [...selectedModalTags],
+        sound: document.getElementById('taskSound').value,
+        completed: false,
+        triggeredKey: ''
+      };
+
+      if (editId) {
+        const idx = state.tasks.findIndex(t => t.id === editId);
+        if (idx !== -1) state.tasks[idx] = taskObj;
+      } else {
+        state.tasks.unshift(taskObj);
+      }
+
+      saveState();
+      if (window.PulseNative) {
+        await window.PulseNative.scheduleTask(taskObj);
+      }
+      closeTaskModal();
+      renderAll();
+    }
+
+    async function toggleTaskComplete(taskId) {
+      const t = state.tasks.find(x => x.id === taskId);
+      if (!t) return;
+      if (!t.completed && t.repeat === 'daily') {
+        t.date = todayStr(1);
+        t.completed = false;
+        if (window.PulseNative) await window.PulseNative.scheduleTask(t);
+      } else {
+        t.completed = !t.completed;
+        if (window.PulseNative) {
+          if (t.completed) await window.PulseNative.cancelTask(t.id);
+          else await window.PulseNative.scheduleTask(t);
+        }
+      }
+      saveState();
+      renderAll();
+    }
+
+    async function deleteTask(taskId) {
+      state.tasks = state.tasks.filter(t => t.id !== taskId);
+      if (window.PulseNative) await window.PulseNative.cancelTask(taskId);
+      saveState();
+      renderAll();
+    }
+
+    // 100% Full-Volume Audio Engine
+    function playToneOnce(type) {
+      if (type === 'custom' && state.customAudioDataUrl) {
+        if (!customAudioEl) customAudioEl = new Audio(state.customAudioDataUrl);
+        customAudioEl.volume = 1.0;
+        customAudioEl.currentTime = 0;
+        customAudioEl.play().catch(() => {});
+        return;
+      }
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      if (!audioCtx) audioCtx = new Ctx();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      gain.gain.setValueAtTime(1.0, now); // 100% Default Full Volume
+
+      if (type === 'siren') {
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(880, now);
+        osc.frequency.linearRampToValueAtTime(1320, now + 0.25);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.5);
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(now); osc.stop(now + 0.5);
+      } else if (type === 'chime') {
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(1046.5, now);
+        osc.frequency.setValueAtTime(1318.5, now + 0.18);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.55);
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(now); osc.stop(now + 0.55);
+      } else if (type === 'radar') {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(1560, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.35);
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(now); osc.stop(now + 0.35);
+      } else {
+        // Classic Loud Digital Alarm
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(980, now);
+        gain.gain.setValueAtTime(1.0, now);
+        gain.gain.setValueAtTime(0.01, now + 0.18);
+        gain.gain.setValueAtTime(1.0, now + 0.24);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.45);
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(now); osc.stop(now + 0.45);
+      }
+    }
+
+    function previewSelectedSound() {
+      stopAlarmSound();
+      playToneOnce(document.getElementById('taskSound').value);
+    }
+
+    function startLoopingAlarm(soundType) {
+      stopAlarmSound();
+      playToneOnce(soundType);
+      alarmInterval = setInterval(() => playToneOnce(soundType), 900);
+    }
+
+    function stopAlarmSound() {
+      if (alarmInterval) { clearInterval(alarmInterval); alarmInterval = null; }
+      if (customAudioEl) { customAudioEl.pause(); customAudioEl.currentTime = 0; }
+    }
+
+    async function testFullAlarm() {
+      startLoopingAlarm('classic');
+      document.getElementById('ringTitle').textContent = 'Test Alarm (100% Volume)';
+      document.getElementById('ringDesc').textContent = 'Native Android notification triggered! Lock screen or swipe down to view.';
+      activeRingingTaskId = null;
+      document.getElementById('ringOverlay').classList.add('active');
+
+      if (window.PulseNative) {
+        await window.PulseNative.triggerInstantNotification(
+          '⏰ PulseTask Test Reminder',
+          'Your background alarm & notification channel is working!'
+        );
+      }
+    }
+
+    function triggerTaskAlarm(task) {
+      activeRingingTaskId = task.id;
+      startLoopingAlarm(task.sound || 'classic');
+      document.getElementById('ringTitle').textContent = task.title;
+      document.getElementById('ringDesc').textContent = task.description || `Scheduled reminder at ${task.time}`;
+      document.getElementById('ringOverlay').classList.add('active');
+    }
+
+    function dismissRinging() {
+      stopAlarmSound();
+      document.getElementById('ringOverlay').classList.remove('active');
+      if (activeRingingTaskId) {
+        toggleTaskComplete(activeRingingTaskId);
+        activeRingingTaskId = null;
+      }
+    }
+
+    async function snoozeRinging() {
+      stopAlarmSound();
+      document.getElementById('ringOverlay').classList.remove('active');
+      if (activeRingingTaskId) {
+        const t = state.tasks.find(x => x.id === activeRingingTaskId);
+        if (t) {
+          const snooze = new Date(Date.now() + 5 * 60000);
+          t.date = snooze.toISOString().slice(0, 10);
+          t.time = snooze.toTimeString().slice(0, 5);
+          t.triggeredKey = '';
+          saveState();
+          if (window.PulseNative) await window.PulseNative.scheduleTask(t);
+          renderAll();
+        }
+        activeRingingTaskId = null;
+      }
+    }
+
+    window.handleNativeAction = function(actionId, taskId) {
+      if (actionId === 'done') {
+        activeRingingTaskId = taskId;
+        dismissRinging();
+      } else if (actionId === 'snooze') {
+        activeRingingTaskId = taskId;
+        snoozeRinging();
+      } else {
+        const t = state.tasks.find(x => x.id === taskId);
+        if (t) triggerTaskAlarm(t);
+      }
+    };
+
+    // Foreground second-by-second checker
+    setInterval(() => {
+      const now = new Date();
+      const dStr = now.toISOString().slice(0, 10);
+      const tStr = now.toTimeString().slice(0, 5);
+      const key = `${dStr}_${tStr}`;
+      state.tasks.forEach(t => {
+        if (!t.completed && t.date === dStr && t.time === tStr && t.triggeredKey !== key) {
+          t.triggeredKey = key;
+          saveState();
+          triggerTaskAlarm(t);
+        }
+      });
+    }, 1000);
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    }
+
+    function renderAll() {
+      document.getElementById('todayLabel').textContent = new Date().toLocaleDateString('en-US', {
+        weekday: 'short', month: 'short', day: 'numeric', year: 'numeric'
+      });
+      renderPermissions();
+      renderTags();
+      renderCategories();
+    }
+
+    (async () => {
+      if (window.PulseNative) await window.PulseNative.init();
+      autoRolloverDailyTasks();
+      renderAll();
+    })();
+  </script>
+</body>
+</html>
